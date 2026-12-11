@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" class="player">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#170f2b">
+  <title>Your photos · Shutterbluff</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .doc { padding: 24px 16px 48px; max-width: 620px; margin: 0 auto; line-height: 1.55; }
+    .doc h1 { font-size: 2rem; margin: 8px 0 4px; }
+    .doc h2 { font-size: 1.2rem; margin: 28px 0 6px; color: var(--gold); }
+    .doc p, .doc li { color: #e6ddf7; }
+    .doc ul { padding-left: 1.2em; margin: 6px 0; }
+    .doc li { margin: 4px 0; }
+    .lead { font-size: 1.15rem; background: var(--surface); border-radius: var(--radius); padding: 16px 18px; }
+  </style>
+</head>
+<body>
+  <main class="doc">
+    <div class="logo-big" style="text-align:left;font-size:1.6rem;margin:0">Shutter<span>bluff</span></div>
+    <h1>What happens to your photos</h1>
+    <p class="lead">🔒 <b>Your photos are never saved.</b> They exist only in the game’s working memory while they’re needed for the round, and then they’re deleted.</p>
+
+    <h2>When you send a photo</h2>
+    <ul>
+      <li>Your phone makes a <b>smaller copy</b> of the photo and sends only that. The original stays untouched in your photo library.</li>
+      <li>Making the copy <b>removes the hidden details</b> stored with a photo, such as GPS location, date and camera model.</li>
+      <li>The copy goes <b>straight to the big screen</b>, over an encrypted direct connection between the two devices (WebRTC). It is <b>not uploaded to any server or cloud service</b>. A public service (PeerJS) only helps the devices find each other; it never sees the photos.</li>
+    </ul>
+
+    <h2>While the round is played</h2>
+    <ul>
+      <li>The photo is kept only in the big screen’s browser memory. It is <b>never written to a disk, a database or a file</b>.</li>
+      <li>It is shown on the big screen, and a small copy is sent to the other players’ phones for voting. They keep it only in memory, not in their photo library or cache.</li>
+      <li>Who sent which photo stays hidden until the reveal.</li>
+    </ul>
+
+    <h2>When it’s deleted</h2>
+    <ul>
+      <li>As soon as the <b>next round starts</b>, all photos from the previous round are deleted.</li>
+      <li>When the host <b>ends the game</b>, the last round’s photos are deleted.</li>
+      <li>If a player is removed, their photo is deleted.</li>
+      <li>Closing or reloading the big screen’s page deletes the whole game, photos included.</li>
+    </ul>
+
+    <h2>What the game can’t control</h2>
+    <ul>
+      <li>Anyone can take a <b>screenshot</b> of the big screen or their phone, so only share photos you’re happy for the other players to see.</li>
+      <li>The game doesn’t ask for or keep your email, account or contacts. All it knows about you is the nickname you type, and that’s deleted along with the game.</li>
+    </ul>
+
+    <p style="margin-top:32px"><a href="javascript:history.length>1?history.back():window.close()" style="color:var(--gold)">← Back to the game</a></p>
+  </main>
+</body>
+</html>

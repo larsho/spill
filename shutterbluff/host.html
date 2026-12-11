@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" class="host">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shutterbluff · Big screen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="logo">Shutter<span>bluff</span></div>
+      <div class="pill" id="roundPill"></div>
+      <div class="pill" id="netPill" style="color:var(--pink)" hidden></div>
+      <div class="spacer"></div>
+      <div class="pill">Code <b id="codePill">····</b></div>
+      <button class="ghost" id="fsBtn" title="Fullscreen (F)">⛶ Fullscreen</button>
+    </header>
+    <main id="stage"></main>
+    <footer id="players"></footer>
+  </div>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="common.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>
