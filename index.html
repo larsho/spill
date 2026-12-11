@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trykk først</title>
+<style>
+:root{--bg:#14121f;--ink:#f4f1ff;--mute:#a9a3c4;--red:#ff4d5e;--green:#2ee07f;--card:#221f33}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif;max-width:560px;margin-inline:auto;padding:16px}
+h1{font-size:40px;line-height:1.05;margin:8px 0 4px}
+#status{color:var(--mute);margin:0 0 16px}
+button,.file{display:block;width:100%;min-height:52px;border:0;border-radius:14px;font:600 18px system-ui;cursor:pointer;margin:10px 0;background:#6c5ce7;color:#fff;text-align:center;padding:14px}
+button:disabled{opacity:.5}
+input[type=text]{width:100%;font-size:18px;padding:12px;border-radius:12px;border:2px solid #3a3555;background:var(--card);color:var(--ink)}
+#pad{min-height:38vh;font-size:40px;background:#3a3555}
+#pad.ready{background:var(--red)}#pad.go{background:var(--green);color:#0b2416}
+#qrbox{background:#fff;color:#111;border-radius:16px;padding:16px;text-align:center}
+#qr svg{width:min(70vw,280px);height:auto}
+#link{word-break:break-all;font-size:13px;color:#444}
+ol{padding:0;list-style:none}
+li{display:flex;justify-content:space-between;background:var(--card);border-radius:12px;padding:10px 14px;margin:6px 0}
+li b{font-variant-numeric:tabular-nums}
+.file input{display:none}
+#pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+#pics figure{margin:0}#pics img{width:100%;border-radius:10px}#pics figcaption{font-size:13px;color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Trykk først</h1>
+<p id="status">Én telefon er vert, de andre skanner QR-koden.</p>
+
+<section id="start">
+  <input type="text" id="name" maxlength="16" placeholder="Ditt navn" aria-label="Navn">
+  <button id="host">Start spill som vert</button>
+  <button id="join" hidden>Bli med</button>
+</section>
+
+<section id="lobby" hidden>
+  <div id="qrbox"><div id="qr"></div><p>Skann for å bli med</p><a id="link"></a></div>
+</section>
+
+<section id="game" hidden>
+  <button id="round" hidden>Start runde</button>
+  <button id="pad" disabled>Venter på verten</button>
+  <ol id="players"></ol>
+  <label class="file">Send bilde<input type="file" id="file" accept="image/*"></label>
+  <div id="pics"></div>
+</section>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const say = t => $('status').textContent = t;
+const joinId = location.hash.slice(1);
+// ?server=host:port bruker en egen PeerJS-server (til testing); ellers PeerJS' gratis skyserver.
+const srv = new URLSearchParams(location.search).get('server');
+const opts = srv ? {host: srv.split(':')[0], port: +srv.split(':')[1], path: '/', secure: false} : {};
+
+let peer, me, isHost = false, hostConn;
+const conns = new Map();          // vert: gjestens id -> kobling
+let players = [], phase = 'lobby', msg = '';
+
+if (joinId) { $('host').hidden = true; $('join').hidden = false; say('Skriv navnet ditt og bli med.'); }
+const myName = () => $('name').value.trim() || 'Spiller ' + Math.floor(Math.random() * 90 + 10);
+
+// ---------- Verten ----------
+$('host').onclick = () => {
+  isHost = true;
+  const name = myName();
+  peer = new Peer(opts);
+  say('Kobler til…');
+  peer.on('open', id => {
+    me = id;
+    players = [{id, name, score: 0}];
+    const url = location.href.split('#')[0] + '#' + id;
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    $('qr').innerHTML = qr.createSvgTag({cellSize: 6, margin: 2, scalable: true});
+    $('link').href = url; $('link').textContent = url;
+    $('start').hidden = true; $('lobby').hidden = false; $('game').hidden = false; $('round').hidden = false;
+    say('Du er vert. Venter på spillere.');
+    broadcast();
+  });
+  peer.on('connection', c => {
+    c.on('data', d => fromGuest(c, d));
+    c.on('close', () => { conns.delete(c.peer); players = players.filter(p => p.id !== c.peer); broadcast(); });
+  });
+  peer.on('error', e => say('Feil: ' + e.type));
+};
+
+function fromGuest(c, d) {
+  if (d.t === 'hello') { conns.set(c.peer, c); players.push({id: c.peer, name: String(d.name).slice(0, 16), score: 0}); msg = d.name + ' ble med'; broadcast(); }
+  if (d.t === 'tap') tap(c.peer);
+  if (d.t === 'img') { showImg(d.from, d.data); for (const [id, o] of conns) if (id !== c.peer) o.send(d); }
+}
+
+function tap(id) {
+  const p = players.find(p => p.id === id); if (!p) return;
+  if (phase === 'ready') { p.score--; msg = p.name + ' trykket for tidlig (−1)'; broadcast(); }
+  else if (phase === 'go') { p.score++; phase = 'result'; msg = p.name + ' var først!'; broadcast(); }
+}
+
+$('round').onclick = () => {
+  phase = 'ready'; msg = 'Vent på grønt…'; broadcast();
+  setTimeout(() => { if (phase === 'ready') { phase = 'go'; msg = 'TRYKK!'; broadcast(); } }, 2000 + Math.random() * 3000);
+};
+
+function broadcast() {
+  const s = {t: 'state', players, phase, msg};
+  for (const c of conns.values()) c.send(s);
+  render(s);
+}
+
+// ---------- Gjesten ----------
+$('join').onclick = () => {
+  const name = myName();
+  peer = new Peer(opts);
+  say('Kobler til…');
+  peer.on('open', id => {
+    me = id;
+    hostConn = peer.connect(joinId, {reliable: true});
+    hostConn.on('open', () => { hostConn.send({t: 'hello', name}); $('start').hidden = true; $('game').hidden = false; say('Koblet til verten.'); });
+    hostConn.on('data', d => d.t === 'state' ? render(d) : d.t === 'img' && showImg(d.from, d.data));
+    hostConn.on('close', () => say('Verten forsvant.'));
+  });
+  peer.on('error', e => say('Feil: ' + e.type + (e.type === 'peer-unavailable' ? ' (finner ikke verten)' : '')));
+};
+
+// ---------- Felles ----------
+$('pad').onclick = () => isHost ? tap(me) : hostConn.send({t: 'tap'});
+
+function render(s) {
+  const pad = $('pad');
+  pad.className = s.phase === 'ready' || s.phase === 'go' ? s.phase : '';
+  pad.disabled = !(s.phase === 'ready' || s.phase === 'go');
+  pad.textContent = s.phase === 'lobby' ? 'Venter på runde' : s.msg;
+  if (s.phase === 'ready') pad.textContent = 'Vent…';
+  if (isHost) $('round').disabled = s.phase === 'ready' || s.phase === 'go';
+  if (s.msg && s.phase !== 'go') say(s.msg);
+  const ol = $('players'); ol.textContent = '';
+  for (const p of [...s.players].sort((a, b) => b.score - a.score)) {
+    const li = document.createElement('li');
+    li.append(p.name + (p.id === me ? ' (deg)' : ''));
+    const b = document.createElement('b'); b.textContent = p.score; li.append(b);
+    ol.append(li);
+  }
+}
+
+// Bilder: krympes til maks 800 px JPEG før sending. PeerJS deler store meldinger i biter.
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const bmp = await createImageBitmap(f);
+  const k = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas');
+  cv.width = bmp.width * k; cv.height = bmp.height * k;
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7));
+  const data = await blob.arrayBuffer();
+  const from = players.find(p => p.id === me)?.name || myName();
+  const m = {t: 'img', from, data};
+  showImg('Du', data);
+  if (isHost) for (const c of conns.values()) c.send(m); else hostConn.send(m);
+  e.target.value = '';
+};
+
+function showImg(from, data) {
+  const fig = document.createElement('figure');
+  const img = document.createElement('img');
+  img.src = URL.createObjectURL(new Blob([data], {type: 'image/jpeg'}));
+  const cap = document.createElement('figcaption'); cap.textContent = from;
+  fig.append(img, cap);
+  $('pics').prepend(fig);
+}
+}
+</script>
+</body>
+</html>
