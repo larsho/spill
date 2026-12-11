@@ -94,7 +94,7 @@ $('host').onclick = () => {
 function fromGuest(c, d) {
   if (d.t === 'hello') { conns.set(c.peer, c); players.push({id: c.peer, name: String(d.name).slice(0, 16), score: 0}); msg = d.name + ' ble med'; broadcast(); }
   if (d.t === 'tap') tap(c.peer);
-  if (d.t === 'img') { showImg(d.from, d.data); for (const [id, o] of conns) if (id !== c.peer) o.send(d); }
+  if (d.t === 'chunk') { gotChunk(d); for (const [id, o] of conns) if (id !== c.peer) o.send(d); }
 }
 
 function tap(id) {
@@ -121,9 +121,9 @@ $('join').onclick = () => {
   say('Kobler til…');
   peer.on('open', id => {
     me = id;
-    hostConn = peer.connect(joinId, {reliable: true});
+    hostConn = peer.connect(joinId, {reliable: true, serialization: 'json'});
     hostConn.on('open', () => { hostConn.send({t: 'hello', name}); $('start').hidden = true; $('game').hidden = false; say('Koblet til verten.'); });
-    hostConn.on('data', d => d.t === 'state' ? render(d) : d.t === 'img' && showImg(d.from, d.data));
+    hostConn.on('data', d => d.t === 'state' ? render(d) : d.t === 'chunk' && gotChunk(d));
     hostConn.on('close', () => say('Verten forsvant.'));
   });
   peer.on('error', e => say('Feil: ' + e.type + (e.type === 'peer-unavailable' ? ' (finner ikke verten)' : '')));
@@ -149,27 +149,52 @@ function render(s) {
   }
 }
 
-// Bilder: krympes til maks 800 px JPEG før sending. PeerJS deler store meldinger i biter.
+// Bilder: krympes til maks 800 px JPEG og sendes som tekst i biter på 12 000 tegn.
+// Egen oppdeling i stedet for PeerJS' binære, som ikke virker likt i alle nettlesere.
+const CHUNK = 12000, incoming = new Map();
+
+function loadImage(f) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => fail(new Error('kunne ikke lese bildet'));
+    img.src = URL.createObjectURL(f);
+  });
+}
+
 $('file').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const bmp = await createImageBitmap(f);
-  const k = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
-  const cv = document.createElement('canvas');
-  cv.width = bmp.width * k; cv.height = bmp.height * k;
-  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7));
-  const data = await blob.arrayBuffer();
-  const from = players.find(p => p.id === me)?.name || myName();
-  const m = {t: 'img', from, data};
-  showImg('Du', data);
-  if (isHost) for (const c of conns.values()) c.send(m); else hostConn.send(m);
-  e.target.value = '';
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    say('Sender bilde…');
+    const img = await loadImage(f);
+    const k = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const url = cv.toDataURL('image/jpeg', 0.7);
+    const from = players.find(p => p.id === me)?.name || myName();
+    const id = Math.random().toString(36).slice(2), n = Math.ceil(url.length / CHUNK);
+    const targets = isHost ? [...conns.values()] : [hostConn];
+    for (let i = 0; i < n; i++) {
+      const m = {t: 'chunk', id, from, i, n, s: url.slice(i * CHUNK, (i + 1) * CHUNK)};
+      for (const c of targets) c.send(m);
+    }
+    showImg('Du', url);
+    say('Bilde sendt (' + Math.round(url.length / 1024) + ' kB).');
+  } catch (err) { say('Bildet ble ikke sendt: ' + err.message); }
 };
 
-function showImg(from, data) {
+function gotChunk(d) {
+  let b = incoming.get(d.id);
+  if (!b) { b = {parts: [], got: 0}; incoming.set(d.id, b); }
+  if (b.parts[d.i] === undefined) { b.parts[d.i] = d.s; b.got++; }
+  if (b.got === d.n) { incoming.delete(d.id); showImg(d.from, b.parts.join('')); }
+}
+
+function showImg(from, url) {
+  if (!String(url).startsWith('data:image/jpeg;base64,')) return;
   const fig = document.createElement('figure');
-  const img = document.createElement('img');
-  img.src = URL.createObjectURL(new Blob([data], {type: 'image/jpeg'}));
+  const img = document.createElement('img'); img.src = url;
   const cap = document.createElement('figcaption'); cap.textContent = from;
   fig.append(img, cap);
   $('pics').prepend(fig);
